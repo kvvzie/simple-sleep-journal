@@ -13,6 +13,7 @@ import {
   getVisibleWheelIndices,
   projectWheelReleasePage,
 } from "../src/components/wheel-picker/wheel-picker.utils.ts";
+import { resolveSleepLogSaveDecision } from "../src/components/sleep-modal/sleep-modal.utils.ts";
 
 test("clampWheelPage and computeRubberBandWheelPage keep bounds smooth", () => {
   assert.strictEqual(clampWheelPage(-2, 5), 0);
@@ -205,4 +206,38 @@ test("resolveToastTopOffset keeps modal toasts aligned with root safe-area inset
   assert.strictEqual(resolveToastTopOffset(54, 42), 62);
   // Falls back to minimum 12dp clearance when no top inset is reported
   assert.strictEqual(resolveToastTopOffset(0, 0), 12);
+});
+
+test("resolveSleepLogSaveDecision preserves hidden mood, comment, and body-care linkage when editing hours", () => {
+  const editedHoursWithHiddenFields = resolveSleepLogSaveDecision({
+    hours: 8,
+    mood: 7,
+    comment: "existing private note",
+    bodyCareEntryEnabled: true,
+    bodyCareProductId: "gillette-platinum",
+  });
+  assert.deepStrictEqual(editedHoursWithHiddenFields, {
+    shouldSaveSleepLog: true,
+    hours: 8,
+    mood: 7,
+    comment: "existing private note",
+  });
+
+  const zeroHoursWithExistingBodyCare = resolveSleepLogSaveDecision({
+    hours: 0,
+    mood: 0,
+    comment: "",
+    bodyCareEntryEnabled: true,
+    bodyCareProductId: "gillette-platinum",
+  });
+  assert.strictEqual(zeroHoursWithExistingBodyCare.shouldSaveSleepLog, true);
+
+  const emptyDay = resolveSleepLogSaveDecision({
+    hours: 0,
+    mood: 0,
+    comment: "   ",
+    bodyCareEntryEnabled: false,
+    bodyCareProductId: null,
+  });
+  assert.strictEqual(emptyDay.shouldSaveSleepLog, false);
 });

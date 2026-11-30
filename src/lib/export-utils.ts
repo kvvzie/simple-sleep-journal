@@ -66,14 +66,13 @@ export function buildJsonExportPayload(params: {
   bodyCareLogs: ExportBodyCareLog[];
   todos: TodoTask[];
   discussionTopics?: DiscussionTopic[];
-  bodyCareEnabled: boolean;
 }) {
   return {
     export_date: params.exportedAt,
     version: "1.3.0",
     logs: params.logs,
     edits: params.edits,
-    bodyCareLogs: params.bodyCareEnabled ? params.bodyCareLogs : [],
+    bodyCareLogs: params.bodyCareLogs,
     todos: params.todos,
     discussionTopics: params.discussionTopics ?? [],
   };
@@ -111,10 +110,7 @@ export function buildTxtExportContent(params: {
   discussionTopics?: DiscussionTopic[];
   startDate: string;
   endDate: string;
-  moodStarsEnabled: boolean;
-  bodyCareEnabled: boolean;
-  commentsEnabled: boolean;
-  todoListEnabled: boolean;
+  bodyCareEnabled?: boolean;
   todayDate: string;
 }): string {
   const {
@@ -125,15 +121,14 @@ export function buildTxtExportContent(params: {
     discussionTopics = [],
     startDate,
     endDate,
-    moodStarsEnabled,
-    bodyCareEnabled,
-    commentsEnabled,
-    todoListEnabled,
+    bodyCareEnabled = false,
     todayDate,
   } = params;
 
   const filteredLogs = filterByDateRange(logs, (l) => l.date, startDate, endDate);
+  const filteredBodyCare = filterByDateRange(bodyCareLogs, (b) => b.date, startDate, endDate);
   const bodyCareByDate = new Map(bodyCareLogs.map((b) => [b.date, b]));
+  const showSelfHarm = bodyCareEnabled || bodyCareLogs.length > 0;
 
   const editsByDate = new Map<string, ExportSleepLogEdit[]>();
   for (const e of edits) {
@@ -147,21 +142,19 @@ export function buildTxtExportContent(params: {
   const completedByDate = new Map<string, TodoTask[]>();
   const expiredByDate = new Map<string, TodoTask[]>();
 
-  if (todoListEnabled) {
-    for (const todo of orderedTodos) {
-      const addedBucket = addedByDate.get(todo.created_date);
-      if (addedBucket) addedBucket.push(todo);
-      else addedByDate.set(todo.created_date, [todo]);
+  for (const todo of orderedTodos) {
+    const addedBucket = addedByDate.get(todo.created_date);
+    if (addedBucket) addedBucket.push(todo);
+    else addedByDate.set(todo.created_date, [todo]);
 
-      if (todo.completed_date) {
-        const completedBucket = completedByDate.get(todo.completed_date);
-        if (completedBucket) completedBucket.push(todo);
-        else completedByDate.set(todo.completed_date, [todo]);
-      } else if (todayDate > todo.expires_date) {
-        const expiredBucket = expiredByDate.get(todo.expires_date);
-        if (expiredBucket) expiredBucket.push(todo);
-        else expiredByDate.set(todo.expires_date, [todo]);
-      }
+    if (todo.completed_date) {
+      const completedBucket = completedByDate.get(todo.completed_date);
+      if (completedBucket) completedBucket.push(todo);
+      else completedByDate.set(todo.completed_date, [todo]);
+    } else if (todayDate > todo.expires_date) {
+      const expiredBucket = expiredByDate.get(todo.expires_date);
+      if (expiredBucket) expiredBucket.push(todo);
+      else expiredByDate.set(todo.expires_date, [todo]);
     }
   }
 
@@ -196,13 +189,37 @@ export function buildTxtExportContent(params: {
   }
   weekEntries.sort((a, b) => a.endDateStr.localeCompare(b.endDateStr));
 
+  const logDateSet = new Set(filteredLogs.map((l) => l.date));
+  const seenStandaloneBcDates = new Set<string>();
+  const standaloneBodyCare = filteredBodyCare.filter((b) => {
+    if (logDateSet.has(b.date) || seenStandaloneBcDates.has(b.date)) return false;
+    seenStandaloneBcDates.add(b.date);
+    return true;
+  });
+
+  type TxtDayEntry =
+    | { kind: "sleep"; date: string; log: ExportSleepLog }
+    | { kind: "body-care-only"; date: string };
+
+  const dayEntries: TxtDayEntry[] = [
+    ...filteredLogs.map((log) => ({
+      kind: "sleep" as const,
+      date: log.date,
+      log,
+    })),
+    ...standaloneBodyCare.map((b) => ({
+      kind: "body-care-only" as const,
+      date: b.date,
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+
   let nextWeekIdx = 0;
   let fileContent = `SLEEP / MOOD LOG REPORT (${startDate || "All Time"} to ${endDate || "All Time"})\n\n`;
 
-  for (const log of filteredLogs) {
+  for (const entry of dayEntries) {
     while (
       nextWeekIdx < weekEntries.length &&
-      weekEntries[nextWeekIdx].endDateStr < log.date
+      weekEntries[nextWeekIdx].endDateStr < entry.date
     ) {
       const w = weekEntries[nextWeekIdx];
       fileContent += formatWeekDiscussionBlock(
@@ -214,34 +231,37 @@ export function buildTxtExportContent(params: {
       nextWeekIdx++;
     }
 
-    const bodyCare = bodyCareByDate.get(log.date);
-    fileContent += `Date: ${log.date}\n`;
-    fileContent += `Hours Slept: ${log.hours}\n`;
-    if (moodStarsEnabled) {
+    if (entry.kind === "body-care-only") {
+      fileContent += `Date: ${entry.date}\n`;
+      fileContent += `Self Harm: yes\n`;
+      fileContent += `---------------------------\n`;
+    } else {
+      const log = entry.log;
+      const bodyCare = bodyCareByDate.get(log.date);
+      fileContent += `Date: ${log.date}\n`;
+      fileContent += `Hours Slept: ${log.hours}\n`;
       fileContent += `Mood Rating: ${log.mood}/${MOOD_SCALE_MAX}\n`;
-    }
-    if (bodyCareEnabled) {
-      fileContent += `Self Harm: ${bodyCare ? "yes" : "no"}\n`;
-    }
-    if (commentsEnabled && log.comment) {
-      fileContent += `Notes: ${log.comment}\n`;
-    }
-    if (log.logged_at) fileContent += `Logged: ${log.logged_at}\n`;
-    if (log.updated_at) {
-      fileContent += `Last Edited: ${log.updated_at}\n`;
-      const dateEdits = editsByDate.get(log.date) ?? [];
-      for (const e of dateEdits) {
-        const parts: string[] = [];
-        if (e.changed_hours) parts.push(`hours ${e.prev_hours} → ${e.new_hours}`);
-        if (moodStarsEnabled && e.changed_mood) {
-          parts.push(`mood ${e.prev_mood} → ${e.new_mood}`);
-        }
-        if (commentsEnabled && e.changed_comment) parts.push("comment");
-        fileContent += `  #${e.edit_index} ${e.edited_at} changed ${parts.join(", ")}\n`;
+      if (showSelfHarm) {
+        fileContent += `Self Harm: ${bodyCare ? "yes" : "no"}\n`;
       }
-    }
+      if (log.comment) {
+        fileContent += `Notes: ${log.comment}\n`;
+      }
+      if (log.logged_at) fileContent += `Logged: ${log.logged_at}\n`;
+      if (log.updated_at) {
+        fileContent += `Last Edited: ${log.updated_at}\n`;
+        const dateEdits = editsByDate.get(log.date) ?? [];
+        for (const e of dateEdits) {
+          const parts: string[] = [];
+          if (e.changed_hours) parts.push(`hours ${e.prev_hours} → ${e.new_hours}`);
+          if (e.changed_mood) {
+            parts.push(`mood ${e.prev_mood} → ${e.new_mood}`);
+          }
+          if (e.changed_comment) parts.push("comment");
+          fileContent += `  #${e.edit_index} ${e.edited_at} changed ${parts.join(", ")}\n`;
+        }
+      }
 
-    if (todoListEnabled) {
       const added = addedByDate.get(log.date) ?? [];
       if (added.length > 0) {
         fileContent += `Tasks Added (${added.length}):\n`;
@@ -265,13 +285,13 @@ export function buildTxtExportContent(params: {
           fileContent += `  - "${t.title}" (added ${t.created_at}, expired after ${t.expires_date})\n`;
         }
       }
-    }
 
-    fileContent += `---------------------------\n`;
+      fileContent += `---------------------------\n`;
+    }
 
     while (
       nextWeekIdx < weekEntries.length &&
-      weekEntries[nextWeekIdx].endDateStr === log.date
+      weekEntries[nextWeekIdx].endDateStr === entry.date
     ) {
       const w = weekEntries[nextWeekIdx];
       fileContent += formatWeekDiscussionBlock(
@@ -351,10 +371,6 @@ export function buildCsvExportContent(params: {
   discussionTopics?: DiscussionTopic[];
   startDate: string;
   endDate: string;
-  moodStarsEnabled: boolean;
-  bodyCareEnabled: boolean;
-  commentsEnabled: boolean;
-  todoListEnabled: boolean;
   todayDate: string;
 }): string {
   const {
@@ -365,10 +381,6 @@ export function buildCsvExportContent(params: {
     discussionTopics = [],
     startDate,
     endDate,
-    moodStarsEnabled,
-    bodyCareEnabled,
-    commentsEnabled,
-    todoListEnabled,
     todayDate,
   } = params;
 
@@ -397,8 +409,8 @@ export function buildCsvExportContent(params: {
       "log",
       log.date,
       String(log.hours),
-      moodStarsEnabled ? String(log.mood) : "",
-      commentsEnabled ? (log.comment ?? "") : "",
+      String(log.mood),
+      log.comment ?? "",
       log.logged_at ?? "",
       log.updated_at ?? "",
       ...Array(17).fill(""),
@@ -433,40 +445,36 @@ export function buildCsvExportContent(params: {
     ]);
   }
 
-  if (bodyCareEnabled) {
-    for (const bodyCare of filteredBodyCare) {
-      rowsData.push([
-        "self_harm",
-        bodyCare.date,
-        ...Array(16).fill(""),
-        bodyCare.product_id,
-        bodyCare.amounts["top-left"] ?? "",
-        bodyCare.amounts["top-right"] ?? "",
-        bodyCare.amounts["bottom-left"] ?? "",
-        bodyCare.amounts["bottom-right"] ?? "",
-        bodyCare.updated_at ?? "",
-        ...TODO_TRAIL_EMPTY,
-        ...DISCUSSION_TRAIL_EMPTY,
-      ]);
-    }
+  for (const bodyCare of filteredBodyCare) {
+    rowsData.push([
+      "self_harm",
+      bodyCare.date,
+      ...Array(16).fill(""),
+      bodyCare.product_id,
+      bodyCare.amounts["top-left"] ?? "",
+      bodyCare.amounts["top-right"] ?? "",
+      bodyCare.amounts["bottom-left"] ?? "",
+      bodyCare.amounts["bottom-right"] ?? "",
+      bodyCare.updated_at ?? "",
+      ...TODO_TRAIL_EMPTY,
+      ...DISCUSSION_TRAIL_EMPTY,
+    ]);
   }
 
-  if (todoListEnabled) {
-    for (const todo of filteredTodos) {
-      const outcome = getTodoOutcome(todo, todayDate);
-      rowsData.push([
-        "todo",
-        todo.created_date,
-        ...Array(22).fill(""),
-        todo.title,
-        todo.completed_date !== null ? "yes" : "no",
-        outcome,
-        todo.created_at,
-        todo.completed_at ?? "",
-        todo.expires_date,
-        ...DISCUSSION_TRAIL_EMPTY,
-      ]);
-    }
+  for (const todo of filteredTodos) {
+    const outcome = getTodoOutcome(todo, todayDate);
+    rowsData.push([
+      "todo",
+      todo.created_date,
+      ...Array(22).fill(""),
+      todo.title,
+      todo.completed_date !== null ? "yes" : "no",
+      outcome,
+      todo.created_at,
+      todo.completed_at ?? "",
+      todo.expires_date,
+      ...DISCUSSION_TRAIL_EMPTY,
+    ]);
   }
 
   for (const topic of filteredTopics) {

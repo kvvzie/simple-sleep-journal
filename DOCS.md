@@ -20,7 +20,7 @@ This document is the authoritative engineering reference for `simple-sleep-journ
 | Vector Graphics | `react-native-svg` | `^15.16.0` | Memoized animated dotted focus borders |
 | Typography | Redaction Font Family + `expo-font` | `~58.0.12` | Degraded serif bitmap typography plus custom `.ttf`/`.otf` loading |
 | Language | TypeScript | `~6.0.3` | Strict static typing (`npm run typecheck`) |
-| Testing | Node.js Test Runner (`node:test`) | Native Type Stripping | Fast pure-logic unit suite (`102` tests across `15` suites) |
+| Testing | Node.js Test Runner (`node:test`) | Native Type Stripping | Fast pure-logic unit suite (`106` tests across `15` suites) |
 
 ---
 
@@ -88,7 +88,7 @@ simple-sleep-journal/
 │   │   └── theme-utils.ts                 # Effective color resolution, .moodtheme serialization/validation, baseline diffing
 │   └── types/
 │       └── appearance.ts                  # Core TypeScript types for modes, palettes, backgrounds, features, build config
-└── tests/                                 # Native Node.js unit test suites (15 files, 102 tests)
+└── tests/                                 # Native Node.js unit test suites (15 files, 106 tests)
 ```
 
 ---
@@ -174,9 +174,9 @@ Upgrading an installed production build (`@shittyassapps/sleepinapp`, `v1.1.2`, 
 - **Atomic Wipe-Before-Restore (`CLEAR_ALL_DATA_SQL`)**:
   - Both `importLogs` and `importBackup` run inside a single `db.withTransactionAsync(...)` clearing all 5 user tables (`sleep_log_edits`, `body_care_logs`, `todo_tasks`, `discussion_topics`, `sleep_logs`) before re-inserting imported records. If anything fails, SQLite rolls back the entire transaction; if it succeeds, no stale ghost entries from previous device state survive.
 - **Export Formats (`export-utils.ts`)**:
-  - **JSON (`v1.3.0`)**: Full structured backup (`logs`, `edits`, `bodyCareLogs` when enabled, `todos`, `discussionTopics`).
-  - **CSV (RFC 4180)**: Unified 35-column table (`record_type` = `log` | `edit` | `self_harm` | `todo` | `discussion`) with full double-quote escaping (`csvEscapeCell`).
-  - **TXT**: Human-readable chronological journal report interleaving weekly recap blocks at week boundaries (`endDateStr`), day edit trails, and task lifecycle blocks (added, completed, expired).
+  - **JSON (`v1.3.0`)**: Full structured backup (`logs`, `edits`, `bodyCareLogs`, `todos`, `discussionTopics`) exported unconditionally regardless of which UI feature toggles are enabled.
+  - **CSV (RFC 4180)**: Unified 35-column table (`record_type` = `log` | `edit` | `self_harm` | `todo` | `discussion`) always exporting all stored app records and fields (`mood`, `comment`, `self_harm`, `todo`, `discussion`) with full double-quote escaping (`csvEscapeCell`).
+  - **TXT**: Human-readable chronological journal report always exporting stored `Mood Rating`, `Notes`, edit trails, tasks on sleep-logged days, weekly recap blocks at week boundaries (`endDateStr`), and `Self Harm: yes`/`no` whenever `bodyCareEnabled` is on or any self-harm records exist in the database (including standalone self-harm dates without a `sleep_logs` row).
   - **Date Range Picker UTC Helpers (`isoDateToUtcMidnightIso`, `utcDateToIsoDate`)**: Material 3's `DateRangePickerDialog` represents calendar selections at UTC midnight regardless of device timezone; converting strictly in UTC guarantees dates never shift by +/-1 day across timezones.
 - **4-Tier Android SAF Export & Native Reading (`file-saver.ts`)**:
   - Android `content://` URIs fail under OkHttp's `fetch()`. `readTextFileFromUri()` reads directly through `expo-file-system/legacy`'s `readAsStringAsync` (`ContentResolver.openInputStream`).
@@ -309,7 +309,7 @@ eas build --platform android --profile production
 # Static TypeScript verification (0 errors)
 npm run typecheck
 
-# Native Node.js unit test runner (15 suites, 102 tests)
+# Native Node.js unit test runner (15 suites, 106 tests)
 npm test
 ```
 

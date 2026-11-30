@@ -135,3 +135,12 @@ test("db.ts schema initialization stays strictly additive to protect in-place pr
   assert.match(dbSource, /CREATE TABLE IF NOT EXISTS todo_tasks/);
   assert.match(dbSource, /CREATE TABLE IF NOT EXISTS discussion_topics/);
 });
+
+test("getExportDateBounds always queries body_care_logs regardless of UI feature flags", () => {
+  const dbSource = fs.readFileSync(path.join(ROOT_DIR, "src/lib/db.ts"), "utf8");
+  const idx = dbSource.indexOf("export async function getExportDateBounds");
+  assert.notEqual(idx, -1, "getExportDateBounds function should exist in db.ts");
+  const boundsFnSource = dbSource.slice(idx);
+  assert.match(boundsFnSource, /FROM body_care_logs/);
+  assert.equal(/includeBodyCare/.test(boundsFnSource), false);
+});

@@ -183,10 +183,7 @@ test("buildTxtExportContent appends added, completed, and missed tasks while lea
     todos: SAMPLE_TODOS,
     startDate: "",
     endDate: "",
-    moodStarsEnabled: true,
     bodyCareEnabled: false,
-    commentsEnabled: true,
-    todoListEnabled: true,
     todayDate: "2026-11-22",
   });
 
@@ -194,6 +191,7 @@ test("buildTxtExportContent appends added, completed, and missed tasks while lea
   const oldDayBlock = txt.split("---------------------------")[0];
   assert.ok(oldDayBlock.includes("Date: 2026-10-01"));
   assert.ok(!oldDayBlock.includes("Tasks"));
+  assert.ok(!oldDayBlock.includes("Self Harm"));
 
   // Monday shows 2 added tasks with names & timestamps
   assert.ok(txt.includes("Tasks Added (2):"));
@@ -221,10 +219,7 @@ test("buildTxtExportContent excludes sleep-less todo-only dates", () => {
     todos: SAMPLE_TODOS,
     startDate: "",
     endDate: "",
-    moodStarsEnabled: true,
     bodyCareEnabled: false,
-    commentsEnabled: true,
-    todoListEnabled: true,
     todayDate: "2026-11-22",
   });
 
@@ -240,10 +235,6 @@ test("buildCsvExportContent aligns columns and exports todo status & creation ti
     todos: SAMPLE_TODOS,
     startDate: "",
     endDate: "",
-    moodStarsEnabled: true,
-    bodyCareEnabled: false,
-    commentsEnabled: true,
-    todoListEnabled: true,
     todayDate: "2026-11-22",
   });
 
@@ -259,18 +250,26 @@ test("buildCsvExportContent aligns columns and exports todo status & creation ti
   assert.ok(lines[3].includes('"study for a test","no","not_completed","2026-11-16T12:00:00.000Z","","2026-11-19"'));
 });
 
-test("buildJsonExportPayload includes todos alongside existing backup fields", () => {
+test("buildJsonExportPayload includes todos and bodyCareLogs unconditionally", () => {
+  const sampleBodyCare = [
+    {
+      date: "2026-11-16",
+      product_id: "gillette-platinum",
+      amounts: { "top-left": "2" },
+      updated_at: "2026-11-16T22:05:00.000Z",
+    },
+  ];
   const payload = buildJsonExportPayload({
     exportedAt: "2026-11-22T18:00:00.000Z",
     logs: SAMPLE_LOGS,
     edits: [],
-    bodyCareLogs: [],
+    bodyCareLogs: sampleBodyCare,
     todos: SAMPLE_TODOS,
-    bodyCareEnabled: false,
   });
 
   assert.strictEqual(payload.logs.length, SAMPLE_LOGS.length);
   assert.strictEqual(payload.todos.length, SAMPLE_TODOS.length);
+  assert.deepStrictEqual(payload.bodyCareLogs, sampleBodyCare);
   assert.deepStrictEqual(payload.discussionTopics, []);
 });
 
@@ -297,10 +296,7 @@ test("buildTxtExportContent appends discussion topics at the end of each week", 
     discussionTopics: SAMPLE_TOPICS,
     startDate: "",
     endDate: "",
-    moodStarsEnabled: true,
     bodyCareEnabled: false,
-    commentsEnabled: true,
-    todoListEnabled: false,
     todayDate: "2026-11-22",
   });
 
@@ -321,10 +317,6 @@ test("buildCsvExportContent emits discussion rows by created_date and preserves 
     discussionTopics: SAMPLE_TOPICS,
     startDate: "",
     endDate: "",
-    moodStarsEnabled: true,
-    bodyCareEnabled: false,
-    commentsEnabled: true,
-    todoListEnabled: false,
     todayDate: "2026-11-22",
   });
 
@@ -418,5 +410,78 @@ test("native date range picker ISO helpers roundtrip dates cleanly in UTC", () =
     minDate: null,
     maxDate: null,
   });
+});
+
+test("CSV and TXT exports always include self-harm logs, mood, comments, and standalone SH dates even when disabled", () => {
+  const bodyCareLogs = [
+    {
+      date: "2026-11-16",
+      product_id: "gillette-platinum",
+      amounts: { "top-left": "2", "bottom-right": "1" },
+      updated_at: "2026-11-16T23:00:00.000Z",
+    },
+    {
+      date: "2026-11-18",
+      product_id: "astra-superior-platinum",
+      amounts: { "top-right": "3" },
+      updated_at: "2026-11-18T21:00:00.000Z",
+    },
+  ];
+  const edits = [
+    {
+      id: 1,
+      log_date: "2026-11-16",
+      edit_index: 1,
+      edited_at: "2026-11-16T22:30:00.000Z",
+      prev_hours: 7,
+      new_hours: 8,
+      prev_mood: 6,
+      new_mood: 8,
+      prev_comment: "old",
+      new_comment: "monday log",
+      changed_hours: 1,
+      changed_mood: 1,
+      changed_comment: 1,
+    },
+  ];
+
+  const csv = buildCsvExportContent({
+    logs: [SAMPLE_LOGS[1]],
+    edits,
+    bodyCareLogs,
+    todos: SAMPLE_TODOS,
+    startDate: "2026-11-16",
+    endDate: "2026-11-19",
+    todayDate: "2026-11-22",
+  });
+
+  const csvLines = csv.split("\n");
+  assert.strictEqual(csvLines.length, 7); // header + 1 log + 1 edit + 2 self_harm + 2 todos
+  assert.ok(csvLines[1].includes('"log","2026-11-16","8","8","monday log"'));
+  assert.ok(csvLines[3].includes('"self_harm","2026-11-16"'));
+  assert.ok(csvLines[3].includes('"gillette-platinum","2","","","1"'));
+  assert.ok(csvLines[4].includes('"self_harm","2026-11-18"'));
+  assert.ok(csvLines[4].includes('"astra-superior-platinum","","3","",""'));
+
+  const txt = buildTxtExportContent({
+    logs: [SAMPLE_LOGS[1], SAMPLE_LOGS[3]],
+    edits,
+    bodyCareLogs,
+    todos: SAMPLE_TODOS,
+    startDate: "2026-11-16",
+    endDate: "2026-11-19",
+    bodyCareEnabled: false,
+    todayDate: "2026-11-22",
+  });
+
+  assert.ok(txt.includes("Mood Rating: 8/10"));
+  assert.ok(txt.includes("Notes: monday log"));
+  assert.ok(txt.includes("changed hours 7 → 8, mood 6 → 8, comment"));
+  assert.ok(txt.includes("Date: 2026-11-16\nHours Slept: 8\nMood Rating: 8/10\nSelf Harm: yes\n"));
+  assert.ok(txt.includes("Date: 2026-11-18\nSelf Harm: yes\n---------------------------"));
+  assert.ok(!txt.includes("Date: 2026-11-18\nHours Slept:"));
+  assert.ok(txt.includes("Date: 2026-11-19\nHours Slept: 7\nMood Rating: 5/10\nSelf Harm: no\n"));
+  assert.ok(txt.indexOf("Date: 2026-11-16") < txt.indexOf("Date: 2026-11-18"));
+  assert.ok(txt.indexOf("Date: 2026-11-18") < txt.indexOf("Date: 2026-11-19"));
 });
 

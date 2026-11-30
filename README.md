@@ -105,7 +105,7 @@ The wizard automatically updates:
 ## Testing & Verification
 
 ```bash
-# Run unit tests (native Node.js runner, 102 tests)
+# Run unit tests (native Node.js runner, 106 tests)
 npm test
 
 # Run TypeScript type checking

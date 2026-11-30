@@ -982,9 +982,10 @@ export async function importBackup(
   });
 }
 
-export async function getExportDateBounds(
-  includeBodyCare: boolean,
-): Promise<{ minDate: string | null; maxDate: string | null }> {
+export async function getExportDateBounds(): Promise<{
+  minDate: string | null;
+  maxDate: string | null;
+}> {
   return withDb(async (db) => {
     const candidates: (string | null | undefined)[] = [];
 
@@ -994,13 +995,11 @@ export async function getExportDateBounds(
     }>("SELECT MIN(date) AS min_d, MAX(date) AS max_d FROM sleep_logs");
     candidates.push(sleepBounds?.min_d, sleepBounds?.max_d);
 
-    if (includeBodyCare) {
-      const bcBounds = await db.getFirstAsync<{
-        min_d: string | null;
-        max_d: string | null;
-      }>("SELECT MIN(date) AS min_d, MAX(date) AS max_d FROM body_care_logs");
-      candidates.push(bcBounds?.min_d, bcBounds?.max_d);
-    }
+    const bcBounds = await db.getFirstAsync<{
+      min_d: string | null;
+      max_d: string | null;
+    }>("SELECT MIN(date) AS min_d, MAX(date) AS max_d FROM body_care_logs");
+    candidates.push(bcBounds?.min_d, bcBounds?.max_d);
 
     const todoBounds = await db.getFirstAsync<{
       min_d: string | null;

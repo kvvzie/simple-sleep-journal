@@ -57,6 +57,7 @@ import WheelPicker, { WheelPickerHandle } from "../wheel-picker";
 import SleepModalCommentSection, {
   type SleepModalCommentHandle,
 } from "./sleep-modal-comment";
+import { resolveSleepLogSaveDecision } from "./sleep-modal.utils";
 import { styles } from "./sleep-modal.styles";
 import TodoListSection from "./todo-list-section";
 
@@ -538,20 +539,20 @@ export default function SleepModal({ visible, date, onClose, onSaved }: Props) {
 
     if (!s.date || !s.dirty) return;
 
-    const hasNormalLogData =
-      s.hours > 0 ||
-      (features.moodStarsEnabled && s.mood > 0) ||
-      (features.commentsEnabled && s.comment.trim().length > 0);
+    const saveDecision = resolveSleepLogSaveDecision({
+      hours: s.hours,
+      mood: s.mood,
+      comment: s.comment,
+      bodyCareEntryEnabled: s.bodyCareEnabled,
+      bodyCareProductId: s.bodyCareProductId,
+    });
 
-    const hasBodyCareData =
-      features.bodyCareEnabled && s.bodyCareEnabled && s.bodyCareProductId !== null;
-
-    if (hasNormalLogData || hasBodyCareData) {
+    if (saveDecision.shouldSaveSleepLog) {
       saveSleepLog(
         s.date,
-        s.hours,
-        features.moodStarsEnabled ? s.mood : 0,
-        features.commentsEnabled ? s.comment : "",
+        saveDecision.hours,
+        saveDecision.mood,
+        saveDecision.comment,
       );
     }
 

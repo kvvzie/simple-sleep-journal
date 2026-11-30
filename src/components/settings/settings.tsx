@@ -269,7 +269,7 @@ function Settings() {
   const openDateRangePicker = async () => {
     if (!startDate && !endDate) {
       try {
-        const bounds = await getExportDateBounds(features.bodyCareEnabled);
+        const bounds = await getExportDateBounds();
         setPickerDefaultStart(bounds.minDate ?? "");
         setPickerDefaultEnd(bounds.maxDate ?? "");
       } catch {
@@ -302,9 +302,7 @@ function Settings() {
 
     try {
       const logs = await getAllLogs();
-      const bodyCareLogs = features.bodyCareEnabled
-        ? await getAllBodyCareLogs()
-        : [];
+      const bodyCareLogs = await getAllBodyCareLogs();
       const todos = await getAllTodos();
       const discussionTopics = await getAllDiscussionTopics();
       const todayDate = getLocalTodayIsoDate();
@@ -326,7 +324,6 @@ function Settings() {
           bodyCareLogs,
           todos,
           discussionTopics,
-          bodyCareEnabled: features.bodyCareEnabled,
         });
         fileContent = JSON.stringify(exportPayload, null, 2);
         mimeType = "application/json";
@@ -341,10 +338,7 @@ function Settings() {
           discussionTopics,
           startDate,
           endDate,
-          moodStarsEnabled: features.moodStarsEnabled,
           bodyCareEnabled: features.bodyCareEnabled,
-          commentsEnabled: features.commentsEnabled,
-          todoListEnabled: features.todoListEnabled !== false,
           todayDate,
         });
         mimeType = "text/plain";
@@ -359,10 +353,6 @@ function Settings() {
           discussionTopics,
           startDate,
           endDate,
-          moodStarsEnabled: features.moodStarsEnabled,
-          bodyCareEnabled: features.bodyCareEnabled,
-          commentsEnabled: features.commentsEnabled,
-          todoListEnabled: features.todoListEnabled !== false,
           todayDate,
         });
         mimeType = "text/csv";

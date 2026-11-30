@@ -9,8 +9,10 @@ import {
   isThemeExportAllowed,
   isThemeImportAllowed,
   isThemeModifiedFromDefaults,
+  mergeThemeWithUpdatedFeatures,
   parseAndValidateMoodTheme,
   resolveEffectiveColors,
+  resolveEffectiveFeatures,
   resolveFontFamily,
   serializeMoodTheme,
 } from "@/lib/theme-utils";
@@ -78,9 +80,15 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
         try {
           const parsed = JSON.parse(raw);
           const validation = parseAndValidateMoodTheme(parsed.theme);
+          const useStaticPreset =
+            buildConfig.mode !== "dynamic" && !parsed.isCustomImported;
           if (validation.valid) {
-            if (buildConfig.mode === "baked" && !parsed.isCustomImported) {
-              setTheme(buildConfig.bakedTheme);
+            if (useStaticPreset) {
+              setTheme(
+                buildConfig.mode === "baked"
+                  ? buildConfig.bakedTheme
+                  : DEFAULT_THEME,
+              );
             } else {
               setTheme(validation.theme);
             }
@@ -90,7 +98,9 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
               }).catch(() => {});
             }
           }
-          if (parsed.features && typeof parsed.features === "object") {
+          if (useStaticPreset) {
+            setFeatures(buildConfig.features);
+          } else if (parsed.features && typeof parsed.features === "object") {
             setFeatures((prev) => ({
               ...prev,
               ...parsed.features,
@@ -136,11 +146,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   }, [theme, features, loaded]);
 
   const effectiveFeatures: FeatureFlags = useMemo(() => {
-    return {
-      ...features,
-      ...(theme.features || {}),
-      inAppCustomizationEnabled: buildConfig.mode === "dynamic",
-    };
+    return resolveEffectiveFeatures(features, theme.features, buildConfig.mode);
   }, [features, theme.features]);
 
   const colors = useMemo(() => {
@@ -177,6 +183,9 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       ...partial,
       inAppCustomizationEnabled: buildConfig.mode === "dynamic",
     }));
+    setTheme((prev) =>
+      mergeThemeWithUpdatedFeatures(prev, partial, buildConfig.mode),
+    );
   }, []);
 
   const updateColorOverride = useCallback(

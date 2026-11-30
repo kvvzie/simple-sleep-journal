@@ -172,6 +172,34 @@ export function parseAndValidateMoodTheme(
   };
 }
 
+export function resolveEffectiveFeatures(
+  baseFeatures: FeatureFlags,
+  themeFeatures: Partial<FeatureFlags> | undefined,
+  mode: BuildMode,
+): FeatureFlags {
+  return {
+    ...(themeFeatures || {}),
+    ...baseFeatures,
+    inAppCustomizationEnabled: mode === "dynamic",
+  };
+}
+
+export function mergeThemeWithUpdatedFeatures(
+  theme: AppTheme,
+  partial: Partial<FeatureFlags>,
+  mode: BuildMode,
+): AppTheme {
+  if (!theme.features) return theme;
+  return {
+    ...theme,
+    features: {
+      ...theme.features,
+      ...partial,
+      inAppCustomizationEnabled: mode === "dynamic",
+    },
+  };
+}
+
 export function getResetDefaults(
   mode: BuildMode,
   bakedTheme: AppTheme,

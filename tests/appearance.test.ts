@@ -2,6 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   resolveEffectiveColors,
+  resolveEffectiveFeatures,
+  mergeThemeWithUpdatedFeatures,
   serializeMoodTheme,
   parseAndValidateMoodTheme,
   getResetDefaults,
@@ -314,5 +316,59 @@ describe("Theme & Appearance Utilities", () => {
         : (res.theme.features?.inAppCustomizationEnabled ?? false);
       assert.equal(effectiveCustomization, true);
     }
+  });
+
+  it("resolveEffectiveFeatures and mergeThemeWithUpdatedFeatures let Studio toggles override imported theme features", () => {
+    const importedTheme: AppTheme = {
+      ...DEFAULT_THEME,
+      name: "Imported Without SH",
+      features: {
+        bodyCareEnabled: false,
+        moodStarsEnabled: true,
+        commentsEnabled: true,
+      },
+    };
+
+    const toggledFeatures: FeatureFlags = {
+      ...DEFAULT_FEATURE_FLAGS,
+      bodyCareEnabled: true,
+      moodStarsEnabled: false,
+      inAppCustomizationEnabled: true,
+    };
+
+    const effective = resolveEffectiveFeatures(
+      toggledFeatures,
+      importedTheme.features,
+      "dynamic",
+    );
+    assert.equal(effective.bodyCareEnabled, true);
+    assert.equal(effective.moodStarsEnabled, false);
+    assert.equal(effective.inAppCustomizationEnabled, true);
+
+    const updatedTheme = mergeThemeWithUpdatedFeatures(
+      importedTheme,
+      { bodyCareEnabled: true },
+      "dynamic",
+    );
+    assert.equal(updatedTheme.features?.bodyCareEnabled, true);
+    assert.equal(updatedTheme.features?.inAppCustomizationEnabled, true);
+
+    const themeWithoutFeatures: AppTheme = {
+      ...DEFAULT_THEME,
+      features: undefined,
+    };
+    const untouchedTheme = mergeThemeWithUpdatedFeatures(
+      themeWithoutFeatures,
+      { bodyCareEnabled: true },
+      "dynamic",
+    );
+    assert.equal(untouchedTheme.features, undefined);
+
+    const updatedDefaultTheme = mergeThemeWithUpdatedFeatures(
+      DEFAULT_THEME,
+      { bodyCareEnabled: true },
+      "dynamic",
+    );
+    assert.equal(updatedDefaultTheme.features?.bodyCareEnabled, true);
   });
 });
